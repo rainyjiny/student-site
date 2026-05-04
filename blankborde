@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="3초마다 한 칸씩 칠할 수 있는 거대한 픽셀 칠판. 저장, 되돌리기, PNG 저장, 가져오기까지 가능한 GitHub Pages용 단일 파일." />
+  <title>Giant Pixel Blackboard</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: rgba(18, 23, 31, 0.92);
+      --panel-2: rgba(26, 31, 42, 0.92);
+      --text: #e9eef5;
+      --muted: #9aa6b2;
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #6ea8fe;
+      --good: #51cf66;
+      --warn: #f59f00;
+      --bad: #ff6b6b;
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      --radius: 22px;
+      --board-bg: #111317;
+      --grid: rgba(255, 255, 255, 0.045);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(110, 168, 254, 0.12), transparent 20%),
+        radial-gradient(circle at top right, rgba(81, 207, 102, 0.09), transparent 25%),
+        linear-gradient(180deg, #0b0f14 0%, #090c11 100%);
+    }
+
+    .app {
+      min-height: 100%;
+      display: grid;
+      grid-template-columns: 340px minmax(0, 1fr);
+      gap: 18px;
+      padding: 18px;
+    }
+
+    .sidebar,
+    .board-shell {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .sidebar {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      line-height: 1.1;
+    }
+
+    .brand p {
+      margin: 10px 0 0;
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+    }
+
+    .label {
+      display: block;
+      color: var(--muted);
+      font-size: 0.84rem;
+      margin-bottom: 8px;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    input[type="color"] {
+      width: 58px;
+      height: 58px;
+      border: none;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    input[type="number"],
+    input[type="text"],
+    textarea {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 11px 12px;
+      outline: none;
+      font: inherit;
+    }
+
+    textarea { min-height: 100px; resize: vertical; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stat {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+    }
+
+    .stat .k {
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-bottom: 6px;
+    }
+
+    .stat .v {
+      font-size: 1.05rem;
+      font-weight: 700;
+      word-break: break-all;
+    }
+
+    .buttons {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .buttons .full { grid-column: 1 / -1; }
+
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(135deg, #3b82f6, #7c3aed);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      box-shadow: 0 10px 24px rgba(59, 130, 246, 0.2);
+    }
+
+    button:hover { transform: translateY(-1px); }
+    button:active { transform: translateY(0); opacity: 0.95; }
+    button.secondary {
+      background: linear-gradient(135deg, #252b36, #1f2430);
+      border: 1px solid var(--border);
+      box-shadow: none;
+    }
+    button.danger {
+      background: linear-gradient(135deg, #fa5252, #e03131);
+      box-shadow: 0 10px 24px rgba(224, 49, 49, 0.2);
+    }
+
+    .hint,
+    .small-note {
+      color: var(--muted);
+      line-height: 1.6;
+      font-size: 0.92rem;
+    }
+
+    .small-note { font-size: 0.84rem; }
+    .mono { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+
+    .board-shell {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-width: 0;
+    }
+
+    .toolbar {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    .toolbar span {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 0.9rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--good);
+      box-shadow: 0 0 0 4px rgba(81, 207, 102, 0.14);
+    }
+
+    .cooldown .dot {
+      background: var(--warn);
+      box-shadow: 0 0 0 4px rgba(245, 159, 0, 0.14);
+    }
+
+    .board-wrap {
+      position: relative;
+      overflow: auto;
+      background: linear-gradient(180deg, #0b0f14, #10141a);
+      min-height: 0;
+    }
+
+    .board-inner {
+      position: relative;
+      width: max-content;
+      min-width: 100%;
+      min-height: 100%;
+      padding: 20px;
+    }
+
+    canvas {
+      display: block;
+      background: var(--board-bg);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      touch-action: none;
+      cursor: crosshair;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .footer {
+      padding: 14px 16px 16px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+
+    .section-title {
+      margin: 0 0 8px;
+      font-size: 0.95rem;
+      color: #fff;
+    }
+
+    .keymap {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .keymap div {
+      padding: 10px 11px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 12px;
+    }
+
+    .row {
+      display: grid;
+      gap: 10px;
+    }
+
+    .inline {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 999px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text);
+      font-size: 0.86rem;
+    }
+
+    .swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: var(--accent);
+    }
+
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; }
+      .board-shell { min-height: 70vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>거대한 픽셀 칠판</h1>
+        <p>한 번에 한 칸만 칠할 수 있고, 3초 쿨다운이 있는 대형 보드입니다. GitHub Pages에 그대로 올려도 동작하도록 만든 단일 파일 완성형입니다.</p>
+      </div>
+
+      <div class="card">
+        <div class="section-title">색 선택</div>
+        <div class="color-row">
+          <input id="colorPicker" type="color" value="#6ea8fe" aria-label="색 선택" />
+          <div>
+            <div class="pill"><span class="swatch" id="swatch"></span><span class="mono" id="hexLabel">#6EA8FE</span></div>
+            <div class="small-note" style="margin-top:8px;">원하는 색을 고른 뒤 칠판을 클릭하세요.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card row">
+        <div>
+          <div class="section-title">픽셀 크기</div>
+          <input id="zoomSlider" type="range" min="8" max="24" step="1" value="12" />
+          <div class="small-note">현재 한 칸: <span class="mono" id="zoomValue">12px</span></div>
+        </div>
+        <div>
+          <div class="section-title">보드 크기</div>
+          <div class="inline">
+            <input id="gridSizeInput" type="number" min="40" max="200" step="10" value="120" />
+            <button id="applyGridBtn" class="secondary" style="padding:11px 14px;">적용</button>
+          </div>
+          <div class="small-note">가로/세로가 같은 정사각형 보드입니다.</div>
+        </div>
+      </div>
+
+      <div class="card stats">
+        <div class="stat">
+          <div class="k">남은 쿨다운</div>
+          <div class="v mono" id="cooldownLabel">0.0s</div>
+        </div>
+        <div class="stat">
+          <div class="k">칠한 칸 수</div>
+          <div class="v mono" id="paintedCount">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">선택 색상</div>
+          <div class="v mono" id="selectedColor">#6EA8FE</div>
+        </div>
+        <div class="stat">
+          <div class="k">커서 위치</div>
+          <div class="v mono" id="cursorPos">-</div>
+        </div>
+      </div>
+
+      <div class="card row">
+        <div class="section-title">되돌리기 / 저장</div>
+        <div class="buttons">
+          <button id="undoBtn" class="secondary">Undo</button>
+          <button id="redoBtn" class="secondary">Redo</button>
+          <button id="downloadBtn" class="full">PNG 저장</button>
+        </div>
+      </div>
+
+      <div class="card row">
+        <div class="section-title">불러오기 / 초기화</div>
+        <div class="buttons">
+          <button id="exportBtn" class="secondary">JSON 내보내기</button>
+          <button id="importBtn" class="secondary">JSON 불러오기</button>
+          <button id="resetBtn" class="danger full">보드 초기화</button>
+          <button id="clearLocalBtn" class="secondary full">내 저장만 삭제</button>
+        </div>
+        <textarea id="jsonBox" placeholder="여기에 JSON을 붙여넣으면 가져올 수 있습니다."></textarea>
+      </div>
+
+      <div class="card">
+        <div class="section-title">사용법</div>
+        <div class="hint">
+          1. 색을 고른다<br />
+          2. 칠판의 원하는 칸을 클릭한다<br />
+          3. 3초가 지나야 다음 칸을 칠할 수 있다<br />
+          4. 새로고침해도 이 브라우저 안에서는 저장된다<br /><br />
+          이 버전은 서버 없이 돌아가므로, 진짜 실시간 공동 편집은 아니고 각 방문자의 브라우저에 저장됩니다.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">키보드</div>
+        <div class="keymap">
+          <div><strong>P</strong> 색 선택 열기</div>
+          <div><strong>R</strong> 초기화</div>
+          <div><strong>Ctrl+Z</strong> Undo</div>
+          <div><strong>Ctrl+Y</strong> Redo</div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="board-shell">
+      <div class="toolbar">
+        <div>
+          <h2>대형 픽셀 칠판</h2>
+          <span>한 칸씩 칠하는 초대형 보드</span>
+        </div>
+        <div id="statusPill" class="status"><span class="dot"></span><span id="statusText">칠할 준비 완료</span></div>
+      </div>
+
+      <div class="board-wrap" id="boardWrap">
+        <div class="board-inner">
+          <canvas id="board" aria-label="픽셀 칠판"></canvas>
+        </div>
+      </div>
+
+      <div class="footer">
+        완전한 정적 사이트 버전입니다. GitHub Pages에 올리면 바로 작동합니다. 저장은 localStorage에 남고, JSON 내보내기로 다른 기기에도 옮길 수 있습니다.
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "giant-pixel-blackboard-v2";
+      const DEFAULT_GRID = 120;
+      const DEFAULT_PIXEL = 12;
+      const COOLDOWN_MS = 3000;
+      const MAX_HISTORY = 120;
+
+      const canvas = document.getElementById("board");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const colorPicker = document.getElementById("colorPicker");
+      const zoomSlider = document.getElementById("zoomSlider");
+      const gridSizeInput = document.getElementById("gridSizeInput");
+      const applyGridBtn = document.getElementById("applyGridBtn");
+      const zoomValue = document.getElementById("zoomValue");
+      const hexLabel = document.getElementById("hexLabel");
+      const swatch = document.getElementById("swatch");
+      const selectedColor = document.getElementById("selectedColor");
+      const cooldownLabel = document.getElementById("cooldownLabel");
+      const paintedCountEl = document.getElementById("paintedCount");
+      const cursorPos = document.getElementById("cursorPos");
+      const statusPill = document.getElementById("statusPill");
+      const statusText = document.getElementById("statusText");
+      const undoBtn = document.getElementById("undoBtn");
+      const redoBtn = document.getElementById("redoBtn");
+      const downloadBtn = document.getElementById("downloadBtn");
+      const exportBtn = document.getElementById("exportBtn");
+      const importBtn = document.getElementById("importBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const clearLocalBtn = document.getElementById("clearLocalBtn");
+      const jsonBox = document.getElementById("jsonBox");
+      const boardWrap = document.getElementById("boardWrap");
+
+      let gridSize = DEFAULT_GRID;
+      let pixelSize = DEFAULT_PIXEL;
+      let data = createGrid(gridSize);
+      let paintedCount = 0;
+      let lastPaintAt = 0;
+      let hoverCell = null;
+      let cooldownTimer = null;
+      let autosaveTimer = null;
+      let history = [];
+      let future = [];
+
+      function createGrid(size) {
+        return Array.from({ length: size }, () => Array(size).fill(null));
+      }
+
+      function clamp(n, min, max) {
+        return Math.max(min, Math.min(max, n));
+      }
+
+      function normalizeHex(value) {
+        return String(value || "#6ea8fe").toUpperCase();
+      }
+
+      function deepCopyGrid(grid) {
+        return grid.map(row => row.slice());
+      }
+
+      function snapshot() {
+        history.push({
+          data: deepCopyGrid(data),
+          paintedCount,
+          lastPaintAt
+        });
+        if (history.length > MAX_HISTORY) history.shift();
+        future.length = 0;
+      }
+
+      function restoreState(state) {
+        data = deepCopyGrid(state.data);
+        paintedCount = state.paintedCount;
+        lastPaintAt = state.lastPaintAt || 0;
+        drawBoard();
+        updateUi();
+        saveToLocal();
+      }
+
+      function now() {
+        return Date.now();
+      }
+
+      function remainingCooldownMs() {
+        return Math.max(0, COOLDOWN_MS - (now() - lastPaintAt));
+      }
+
+      function setStatus(text, busy = false) {
+        statusText.textContent = text;
+        statusPill.classList.toggle("cooldown", busy);
+      }
+
+      function updateUi() {
+        const remaining = remainingCooldownMs();
+        cooldownLabel.textContent = (remaining / 1000).toFixed(1) + "s";
+        paintedCountEl.textContent = String(paintedCount);
+        selectedColor.textContent = normalizeHex(colorPicker.value);
+        hexLabel.textContent = normalizeHex(colorPicker.value);
+        swatch.style.background = colorPicker.value;
+        zoomValue.textContent = pixelSize + "px";
+        cursorPos.textContent = hoverCell ? `${hoverCell.x}, ${hoverCell.y}` : "-";
+      }
+
+      function resizeCanvas() {
+        canvas.width = gridSize * pixelSize;
+        canvas.height = gridSize * pixelSize;
+        canvas.style.width = canvas.width + "px";
+        canvas.style.height = canvas.height + "px";
+        drawBoard();
+      }
+
+      function drawGrid() {
+        ctx.save();
+        ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--grid").trim() || "rgba(255,255,255,0.045)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= gridSize; x++) {
+          const px = x * pixelSize + 0.5;
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px, gridSize * pixelSize);
+        }
+        for (let y = 0; y <= gridSize; y++) {
+          const py = y * pixelSize + 0.5;
+          ctx.moveTo(0, py);
+          ctx.lineTo(gridSize * pixelSize, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawHover() {
+        if (!hoverCell) return;
+        ctx.save();
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(hoverCell.x * pixelSize, hoverCell.y * pixelSize, pixelSize, pixelSize);
+        ctx.restore();
+      }
+
+      function drawBoard() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let y = 0; y < gridSize; y++) {
+          for (let x = 0; x < gridSize; x++) {
+            const color = data[y][x];
+            if (!color) continue;
+            ctx.fillStyle = color;
+            ctx.fillRect(x * pixelSize, y * pixelSize, pixelSize, pixelSize);
+          }
+        }
+        drawGrid();
+        drawHover();
+      }
+
+      function getCellFromEvent(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const x = Math.floor(((evt.clientX - rect.left) * scaleX) / pixelSize);
+        const y = Math.floor(((evt.clientY - rect.top) * scaleY) / pixelSize);
+        return { x, y };
+      }
+
+      function canPaint() {
+        return remainingCooldownMs() <= 0;
+      }
+
+      function paintCell(x, y, color) {
+        if (x < 0 || y < 0 || x >= gridSize || y >= gridSize) return false;
+        const nextColor = normalizeHex(color);
+        const prev = data[y][x];
+        if (prev === nextColor) return false;
+        if (prev === null) paintedCount += 1;
+        data[y][x] = nextColor;
+        drawBoard();
+        saveToLocal();
+        return true;
+      }
+
+      function startCooldown() {
+        lastPaintAt = now();
+        updateUi();
+        setStatus("3초 쿨다운 중", true);
+        if (cooldownTimer) clearInterval(cooldownTimer);
+        cooldownTimer = setInterval(() => {
+          const remaining = remainingCooldownMs();
+          updateUi();
+          if (remaining <= 0) {
+            clearInterval(cooldownTimer);
+            cooldownTimer = null;
+            setStatus("칠할 준비 완료", false);
+            updateUi();
+          }
+        }, 80);
+      }
+
+      function paintAtEvent(evt) {
+        evt.preventDefault();
+        const { x, y } = getCellFromEvent(evt);
+        if (!canPaint()) {
+          setStatus(`아직 ${(remainingCooldownMs() / 1000).toFixed(1)}초 남음`, true);
+          return;
+        }
+        snapshot();
+        const painted = paintCell(x, y, colorPicker.value);
+        if (painted) {
+          setStatus(`(${x}, ${y}) 칠함`, true);
+          startCooldown();
+        } else {
+          history.pop();
+          setStatus("이미 같은 색이거나 칠할 수 없는 칸입니다", false);
+        }
+        updateUi();
+      }
+
+      function loadFromLocal() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          const payload = JSON.parse(raw);
+          if (!payload || !Array.isArray(payload.data)) return false;
+          gridSize = clamp(Number(payload.gridSize) || DEFAULT_GRID, 40, 200);
+          pixelSize = clamp(Number(payload.pixelSize) || DEFAULT_PIXEL, 8, 24);
+          data = payload.data;
+          paintedCount = Number(payload.paintedCount) || 0;
+          lastPaintAt = Number(payload.lastPaintAt) || 0;
+          colorPicker.value = payload.color || "#6ea8fe";
+          zoomSlider.value = String(pixelSize);
+          gridSizeInput.value = String(gridSize);
+          resizeCanvas();
+          return true;
+        } catch (err) {
+          console.warn("불러오기 실패", err);
+          return false;
+        }
+      }
+
+      function saveToLocal() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            gridSize,
+            pixelSize,
+            data,
+            paintedCount,
+            lastPaintAt,
+            color: colorPicker.value
+          }));
+        } catch (err) {
+          console.warn("저장 실패", err);
+        }
+      }
+
+      function makePNG() {
+        const exportCanvas = document.createElement("canvas");
+        const scale = 20;
+        exportCanvas.width = gridSize * scale;
+        exportCanvas.height = gridSize * scale;
+        const ex = exportCanvas.getContext("2d");
+        ex.fillStyle = "#111317";
+        ex.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+        for (let y = 0; y < gridSize; y++) {
+          for (let x = 0; x < gridSize; x++) {
+            const color = data[y][x];
+            if (!color) continue;
+            ex.fillStyle = color;
+            ex.fillRect(x * scale, y * scale, scale, scale);
+          }
+        }
+        const a = document.createElement("a");
+        a.download = "giant-pixel-blackboard.png";
+        a.href = exportCanvas.toDataURL("image/png");
+        a.click();
+      }
+
+      function exportJSON() {
+        const payload = {
+          version: 1,
+          gridSize,
+          pixelSize,
+          paintedCount,
+          lastPaintAt,
+          color: colorPicker.value,
+          data
+        };
+        jsonBox.value = JSON.stringify(payload, null, 2);
+        setStatus("JSON을 아래 박스에 내보냈습니다", false);
+      }
+
+      function importJSON() {
+        try {
+          const payload = JSON.parse(jsonBox.value.trim());
+          if (!payload || !Array.isArray(payload.data)) {
+            alert("JSON 형식이 올바르지 않습니다.");
+            return;
+          }
+          const size = clamp(Number(payload.gridSize) || payload.data.length || DEFAULT_GRID, 40, 200);
+          if (!Array.isArray(payload.data) || payload.data.length !== size) {
+            alert("보드 크기가 맞지 않습니다. 현재 파일은 정사각형 grid만 지원합니다.");
+            return;
+          }
+          gridSize = size;
+          pixelSize = clamp(Number(payload.pixelSize) || DEFAULT_PIXEL, 8, 24);
+          data = payload.data.map(row => row.slice());
+          paintedCount = Number(payload.paintedCount) || 0;
+          lastPaintAt = Number(payload.lastPaintAt) || 0;
+          colorPicker.value = payload.color || "#6ea8fe";
+          gridSizeInput.value = String(gridSize);
+          zoomSlider.value = String(pixelSize);
+          resizeCanvas();
+          saveToLocal();
+          drawBoard();
+          updateUi();
+          setStatus("JSON을 불러왔습니다", false);
+        } catch (err) {
+          alert("JSON을 읽을 수 없습니다.");
+        }
+      }
+
+      function resetBoard() {
+        const ok = confirm("정말 전체 보드를 초기화할까요? 되돌릴 수 없습니다.");
+        if (!ok) return;
+        data = createGrid(gridSize);
+        paintedCount = 0;
+        lastPaintAt = 0;
+        hoverCell = null;
+        history = [];
+        future = [];
+        drawBoard();
+        saveToLocal();
+        updateUi();
+        setStatus("보드가 초기화되었습니다", false);
+      }
+
+      function clearLocalOnly() {
+        const ok = confirm("이 브라우저에 저장된 기록만 삭제할까요?");
+        if (!ok) return;
+        localStorage.removeItem(STORAGE_KEY);
+        setStatus("로컬 저장을 삭제했습니다", false);
+        location.reload();
+      }
+
+      function changeGridSize(newSize) {
+        const size = clamp(Number(newSize) || DEFAULT_GRID, 40, 200);
+        const ok = confirm(`보드 크기를 ${size}x${size}로 바꾸면 현재 내용은 초기화됩니다. 계속할까요?`);
+        if (!ok) return;
+        gridSize = size;
+        data = createGrid(gridSize);
+        paintedCount = 0;
+        lastPaintAt = 0;
+        history = [];
+        future = [];
+        gridSizeInput.value = String(gridSize);
+        resizeCanvas();
+        saveToLocal();
+        updateUi();
+        setStatus("보드 크기를 변경했습니다", false);
+      }
+
+      function undo() {
+        const state = history.pop();
+        if (!state) return;
+        future.push({ data: deepCopyGrid(data), paintedCount, lastPaintAt });
+        restoreState(state);
+        setStatus("Undo 완료", false);
+      }
+
+      function redo() {
+        const state = future.pop();
+        if (!state) return;
+        history.push({ data: deepCopyGrid(data), paintedCount, lastPaintAt });
+        restoreState(state);
+        setStatus("Redo 완료", false);
+      }
+
+      colorPicker.addEventListener("input", () => {
+        updateUi();
+        saveToLocal();
+      });
+
+      zoomSlider.addEventListener("input", () => {
+        pixelSize = clamp(Number(zoomSlider.value), 8, 24);
+        resizeCanvas();
+        saveToLocal();
+        updateUi();
+      });
+
+      gridSizeInput.addEventListener("change", () => {
+        gridSizeInput.value = String(clamp(Number(gridSizeInput.value), 40, 200));
+      });
+
+      applyGridBtn.addEventListener("click", () => changeGridSize(gridSizeInput.value));
+      canvas.addEventListener("pointerdown", paintAtEvent);
+      canvas.addEventListener("pointermove", (evt) => {
+        const { x, y } = getCellFromEvent(evt);
+        if (x < 0 || y < 0 || x >= gridSize || y >= gridSize) hoverCell = null;
+        else hoverCell = { x, y };
+        updateUi();
+        drawBoard();
+      });
+      canvas.addEventListener("pointerleave", () => {
+        hoverCell = null;
+        updateUi();
+        drawBoard();
+      });
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      undoBtn.addEventListener("click", undo);
+      redoBtn.addEventListener("click", redo);
+      downloadBtn.addEventListener("click", makePNG);
+      exportBtn.addEventListener("click", exportJSON);
+      importBtn.addEventListener("click", importJSON);
+      resetBtn.addEventListener("click", resetBoard);
+      clearLocalBtn.addEventListener("click", clearLocalOnly);
+
+      window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          undo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+          e.preventDefault();
+          redo();
+          return;
+        }
+        if (e.key.toLowerCase() === "p") {
+          colorPicker.click();
+          return;
+        }
+        if (e.key.toLowerCase() === "r") {
+          resetBoard();
+        }
+      });
+
+      window.addEventListener("beforeunload", saveToLocal);
+
+      setInterval(() => {
+        const remaining = remainingCooldownMs();
+        cooldownLabel.textContent = (remaining / 1000).toFixed(1) + "s";
+        if (remaining <= 0 && statusPill.classList.contains("cooldown")) {
+          setStatus("칠할 준비 완료", false);
+        }
+      }, 100);
+
+      function init() {
+        const loaded = loadFromLocal();
+        if (!loaded) {
+          resizeCanvas();
+        }
+        updateUi();
+        setStatus(loaded ? "이전 작업을 불러왔습니다" : "칠할 준비 완료", false);
+        drawBoard();
+        autosaveTimer = setInterval(saveToLocal, 10000);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
